@@ -1,0 +1,900 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Block Puzzle</title>
+<!-- PWA -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Block Puzzle">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1a1b5e">
+<link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%231a1b5e'/><rect x='12' y='12' width='32' height='32' rx='6' fill='%237ec8f8'/><rect x='56' y='12' width='32' height='32' rx='6' fill='%23f5c842'/><rect x='12' y='56' width='32' height='32' rx='6' fill='%23e87db0'/><rect x='56' y='56' width='32' height='32' rx='6' fill='%235ce87a'/></svg>">
+<link rel="manifest" id="pwa-manifest">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg-top:    #1a1b5e;
+  --bg-bot:    #0e0e3a;
+  --board-in:  #1a1e5a;
+  --cell-empty:#1e2468;
+  --blue:      #7ec8f8;
+  --blue-sh:   #2563a8;
+  --gold:      #f5c842;
+  --gold-sh:   #8a6000;
+  --pink:      #e87db0;
+  --pink-sh:   #7a2050;
+  --green:     #5ce87a;
+  --green-sh:  #1a7038;
+  --purple:    #c87aff;
+  --purple-sh: #7a00cc;
+  --orange:    #ff9a3c;
+  --orange-sh: #c05800;
+  --score-col: #f5c842;
+}
+
+html, body { height:100%; overflow:hidden; }
+
+body {
+  background: linear-gradient(180deg, var(--bg-top) 0%, var(--bg-bot) 100%);
+  font-family: 'Hiragino Kaku Gothic Pro','Meiryo',sans-serif;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 100dvh;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  overflow: hidden;
+}
+
+body::before {
+  content:'';
+  position:fixed; inset:0; pointer-events:none; z-index:0;
+  background:
+    radial-gradient(ellipse 60% 40% at 80% 10%, rgba(100,120,255,.15) 0%, transparent 70%),
+    radial-gradient(ellipse 50% 35% at 10% 90%, rgba(80,60,200,.12) 0%, transparent 70%);
+}
+
+/* ── Header ── */
+#header {
+  position:relative; z-index:1;
+  width:100%; max-width:400px;
+  display:flex; justify-content:space-between; align-items:center;
+  padding:10px 20px 4px;
+}
+.score-box { display:flex; flex-direction:column; align-items:center; }
+.score-box .lbl { font-size:.6rem; letter-spacing:.12em; color:rgba(255,255,255,.45); text-transform:uppercase; }
+#score-val { font-size:1.9rem; font-weight:800; color:var(--score-col); text-shadow:0 0 14px rgba(245,200,66,.5); line-height:1; }
+#best-val  { font-size:1rem;   font-weight:700; color:rgba(255,255,255,.65); }
+#mute-btn {
+  background: rgba(255,255,255,.08);
+  border: 1px solid rgba(255,255,255,.15);
+  border-radius: 50%;
+  width: 38px; height: 38px;
+  font-size: 1.1rem;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: background .15s;
+}
+#mute-btn:active { background: rgba(255,255,255,.18); }
+
+/* combo */
+#combo-pop {
+  position:fixed; top:18%; left:50%;
+  transform:translateX(-50%) scale(0);
+  background:linear-gradient(135deg,#ff6b35,#f7c948);
+  color:#fff; font-size:1.4rem; font-weight:900;
+  padding:10px 28px; border-radius:40px;
+  box-shadow:0 4px 24px rgba(255,100,0,.6);
+  z-index:200; pointer-events:none; opacity:0;
+  transition:transform .15s cubic-bezier(.34,1.56,.64,1), opacity .15s;
+}
+#combo-pop.show { transform:translateX(-50%) scale(1); opacity:1; }
+
+/* ── Board ── */
+#board-wrap { position:relative; z-index:1; margin:6px auto 0; width:min(90vw,360px); }
+
+#board-frame {
+  background:linear-gradient(160deg,#2a3490,#1a2070);
+  border-radius:16px; padding:10px;
+  box-shadow: 0 0 0 2px #3a44b0, 0 0 0 4px #1a2060,
+              0 10px 36px rgba(0,0,0,.55),
+              inset 0 1px 0 rgba(255,255,255,.08);
+}
+
+#board {
+  display:grid;
+  grid-template-columns:repeat(8,1fr);
+  gap:3px;
+  background:var(--board-in);
+  border-radius:8px;
+  padding:5px;
+}
+
+.cell {
+  aspect-ratio:1; border-radius:6px;
+  background:var(--cell-empty);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05),inset 0 -1px 0 rgba(0,0,0,.25);
+  transition:background .04s, transform .04s;
+}
+
+/* filled colors */
+.cell.blue   { background:var(--blue);   box-shadow:inset 0 2px 0 rgba(255,255,255,.4), inset 0 -3px 0 var(--blue-sh); }
+.cell.gold   { background:var(--gold);   box-shadow:inset 0 2px 0 rgba(255,255,255,.45),inset 0 -3px 0 var(--gold-sh); }
+.cell.pink   { background:var(--pink);   box-shadow:inset 0 2px 0 rgba(255,255,255,.4), inset 0 -3px 0 var(--pink-sh); }
+.cell.green  { background:var(--green);  box-shadow:inset 0 2px 0 rgba(255,255,255,.4), inset 0 -3px 0 var(--green-sh); }
+.cell.purple { background:var(--purple); box-shadow:inset 0 2px 0 rgba(255,255,255,.4), inset 0 -3px 0 var(--purple-sh); }
+.cell.orange { background:var(--orange); box-shadow:inset 0 2px 0 rgba(255,255,255,.4), inset 0 -3px 0 var(--orange-sh); }
+
+.cell.preview { filter:brightness(1.4); transform:scale(.93); }
+.cell.invalid { background:rgba(255,50,50,.4) !important; box-shadow:none !important; }
+
+@keyframes clearFlash {
+  0%   { filter:brightness(3); transform:scale(1.08); }
+  100% { filter:brightness(1); transform:scale(1); opacity:0; }
+}
+.cell.clearing { animation:clearFlash .28s ease-out forwards; }
+
+@keyframes dropIn {
+  0%   { transform:scale(1.18); opacity:.6; }
+  100% { transform:scale(1);    opacity:1; }
+}
+.cell.drop-in { animation:dropIn .14s ease-out; }
+
+/* ── Tray ── */
+#tray {
+  position:relative; z-index:1;
+  width:min(90vw,360px);
+  margin:10px auto 0;
+  background:rgba(18,20,72,.75);
+  border:1px solid rgba(60,70,160,.45);
+  border-radius:16px;
+  padding:12px 8px 16px;
+  display:flex; justify-content:space-around; align-items:center; gap:4px;
+  box-shadow:0 4px 20px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.06);
+}
+
+.piece-slot {
+  width:30%; min-height:90px;
+  display:flex; align-items:center; justify-content:center;
+  border-radius:12px;
+  background:rgba(255,255,255,.04);
+  border:1px solid rgba(255,255,255,.07);
+  cursor:grab;
+  transition:transform .15s, opacity .2s;
+}
+.piece-slot.used { opacity:.15; pointer-events:none; cursor:default; }
+.piece-slot.dragging-active { opacity:.35; }
+
+.piece-grid-tray { display:grid; gap:2px; }
+.piece-cell-tray {
+  border-radius:4px;
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.35), inset 0 -2px 0 rgba(0,0,0,.3);
+}
+
+/* ── Ghost (floating drag visual) ── */
+#drag-ghost {
+  position:fixed;
+  pointer-events:none;
+  z-index:300;
+  display:none;
+  gap:3px;
+}
+#drag-ghost .ghost-cell {
+  border-radius:6px;
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.4), inset 0 -3px 0 rgba(0,0,0,.3);
+  opacity:.9;
+}
+
+/* ── Overlay ── */
+.overlay {
+  display:none; position:fixed; inset:0; z-index:100;
+  background:rgba(8,10,48,.88); backdrop-filter:blur(6px);
+  flex-direction:column; align-items:center; justify-content:center; gap:20px;
+}
+.overlay.show { display:flex; }
+.overlay-box {
+  background:linear-gradient(160deg,#2a3490,#1a2070);
+  border:2px solid #3a44b0; border-radius:20px;
+  padding:32px 44px; text-align:center;
+  box-shadow:0 8px 40px rgba(0,0,0,.65);
+}
+.overlay-box h2 { font-size:2rem; font-weight:900; color:var(--gold); text-shadow:0 0 20px rgba(245,200,66,.6); margin-bottom:8px; }
+.overlay-box p  { color:rgba(255,255,255,.7); font-size:.9rem; margin-bottom:8px; }
+.overlay-box .sub { font-size:1.1rem; color:#fff; font-weight:700; margin-bottom:4px; }
+.btn {
+  margin-top:8px; padding:14px 44px;
+  background:linear-gradient(135deg,var(--gold),#e8a800);
+  border:none; border-radius:40px;
+  font-size:1.1rem; font-weight:800; color:#3a2000;
+  cursor:pointer;
+  box-shadow:0 4px 16px rgba(200,150,0,.45), inset 0 2px 0 rgba(255,255,255,.4);
+  transition:transform .1s;
+}
+.btn:active { transform:scale(.96); }
+
+#title-bar {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 14px 0 2px;
+}
+#title-text {
+  font-size: 1.4rem;
+  font-weight: 900;
+  letter-spacing: .12em;
+  background: linear-gradient(135deg, #7ec8f8 0%, #c87aff 50%, #f5c842 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  text-shadow: none;
+  filter: drop-shadow(0 0 10px rgba(126,200,248,.35));
+}
+</style>
+</head>
+<body>
+
+<div id="combo-pop">🔥 COMBO ×<span id="combo-num">2</span></div>
+
+<div id="title-bar">
+  <span id="title-text">Block Puzzle</span>
+</div>
+
+<div id="header">
+  <div class="score-box">
+    <span class="lbl">BEST</span>
+    <span id="best-val">0</span>
+  </div>
+  <div class="score-box">
+    <span class="lbl">SCORE</span>
+    <span id="score-val">0</span>
+  </div>
+  <button id="mute-btn" title="BGM ON/OFF">🔊</button>
+</div>
+
+<div id="board-wrap">
+  <div id="board-frame">
+    <div id="board"></div>
+  </div>
+</div>
+
+<div id="tray"></div>
+
+<!-- Ghost element -->
+<div id="drag-ghost"></div>
+
+<!-- Game Over -->
+<div class="overlay" id="over-overlay">
+  <div class="overlay-box">
+    <h2>GAME OVER</h2>
+    <p class="sub" id="final-score-val"></p>
+    <p id="best-msg"></p>
+    <button class="btn" id="retry-btn">もう一度</button>
+  </div>
+</div>
+
+<script>
+// ══════════════════════
+//  Constants
+// ══════════════════════
+const GRID = 8;
+
+const COLOR_MAP = {
+  blue:   { fill:'#7ec8f8', shadow:'#2563a8' },
+  gold:   { fill:'#f5c842', shadow:'#8a6000' },
+  pink:   { fill:'#e87db0', shadow:'#7a2050' },
+  green:  { fill:'#5ce87a', shadow:'#1a7038' },
+  purple: { fill:'#c87aff', shadow:'#7a00cc' },
+  orange: { fill:'#ff9a3c', shadow:'#c05800' },
+};
+const COLORS = Object.keys(COLOR_MAP);
+
+const SHAPES = [
+  [[1]],
+  [[1,1]],[[1,1,1]],[[1,1,1,1]],
+  [[1],[1]],[[1],[1],[1]],[[1],[1],[1],[1]],
+  [[1,1],[1,1]],
+  [[1,1,1],[1,1,1]],
+  [[1,1,1],[1,1,1],[1,1,1]],
+  [[1,0],[1,0],[1,1]],[[0,1],[0,1],[1,1]],
+  [[1,1],[1,0],[1,0]],[[1,1],[0,1],[0,1]],
+  [[1,1,1],[0,1,0]],[[0,1,0],[1,1,1]],
+  [[1,0],[1,1],[1,0]],[[0,1],[1,1],[0,1]],
+  [[0,1,1],[1,1,0]],[[1,1,0],[0,1,1]],
+  [[1,0],[1,1],[0,1]],[[0,1],[1,1],[1,0]],
+  [[1,1],[1,0]],[[1,1],[0,1]],[[1,0],[1,1]],[[0,1],[1,1]],
+  [[0,1,0],[1,1,1],[0,1,0]],
+];
+
+// ══════════════════════
+//  State
+// ══════════════════════
+let grid, score, best, trayPieces, combo;
+
+// Drag state
+let dragIdx = -1;       // which tray slot
+let ghostR  = -1, ghostC = -1;
+const ghostEl = document.getElementById('drag-ghost');
+
+// ══════════════════════
+//  Init
+// ══════════════════════
+function init() {
+  grid  = Array.from({length:GRID}, ()=>Array(GRID).fill(null));
+  score = 0; combo = 0;
+  best  = parseInt(localStorage.getItem('bp8-best')||'0');
+  dragIdx = -1; ghostR = -1; ghostC = -1;
+  ghostEl.style.display = 'none';
+  buildBoard();
+  refillTray();
+  updateScore();
+}
+
+// ══════════════════════
+//  Board DOM
+// ══════════════════════
+function buildBoard() {
+  const board = document.getElementById('board');
+  board.innerHTML = '';
+  for(let r=0;r<GRID;r++) for(let c=0;c<GRID;c++) {
+    const d = document.createElement('div');
+    d.className='cell';
+    d.dataset.r=r; d.dataset.c=c;
+    board.appendChild(d);
+  }
+}
+
+function syncBoard() {
+  document.querySelectorAll('#board .cell').forEach(cell => {
+    const r=+cell.dataset.r, c=+cell.dataset.c;
+    cell.className = 'cell' + (grid[r][c] ? ' '+grid[r][c] : '');
+  });
+}
+
+function getCell(r,c) {
+  return document.querySelector(`#board .cell[data-r="${r}"][data-c="${c}"]`);
+}
+
+// ══════════════════════
+//  Tray
+// ══════════════════════
+function randomPiece() {
+  return {
+    shape: SHAPES[Math.floor(Math.random()*SHAPES.length)],
+    color: COLORS[Math.floor(Math.random()*COLORS.length)]
+  };
+}
+function refillTray() {
+  trayPieces = [randomPiece(), randomPiece(), randomPiece()];
+  renderTray();
+}
+function renderTray() {
+  const tray = document.getElementById('tray');
+  tray.innerHTML = '';
+  trayPieces.forEach((piece, idx) => {
+    const slot = document.createElement('div');
+    slot.className = 'piece-slot' + (!piece?' used':'');
+    if(idx===dragIdx) slot.classList.add('dragging-active');
+    slot.dataset.idx = idx;
+
+    if(piece) {
+      const {fill, shadow} = COLOR_MAP[piece.color];
+      const rows=piece.shape.length, cols=piece.shape[0].length;
+      const CELL_SIZE = Math.min(22, Math.floor(74/Math.max(rows,cols)));
+      const pg = document.createElement('div');
+      pg.className = 'piece-grid-tray';
+      pg.style.gridTemplateColumns = `repeat(${cols},${CELL_SIZE}px)`;
+      pg.style.gridTemplateRows    = `repeat(${rows},${CELL_SIZE}px)`;
+      pg.style.gap = '2px';
+      piece.shape.forEach(row=>row.forEach(v=>{
+        const pc = document.createElement('div');
+        pc.className = 'piece-cell-tray';
+        pc.style.width  = CELL_SIZE+'px';
+        pc.style.height = CELL_SIZE+'px';
+        if(v) {
+          pc.style.background = fill;
+          pc.style.boxShadow  = `inset 0 2px 0 rgba(255,255,255,.35), inset 0 -${Math.max(2,CELL_SIZE/8)}px 0 ${shadow}`;
+        } else {
+          pc.style.background = 'transparent';
+          pc.style.boxShadow  = 'none';
+        }
+        pg.appendChild(pc);
+      }));
+      slot.appendChild(pg);
+      slot.addEventListener('pointerdown', e=>startDrag(e, idx));
+    }
+    tray.appendChild(slot);
+  });
+}
+
+// ══════════════════════
+//  Ghost setup
+// ══════════════════════
+function buildGhost(piece) {
+  const {fill, shadow} = COLOR_MAP[piece.color];
+  const rows=piece.shape.length, cols=piece.shape[0].length;
+  // Match board cell size
+  const boardEl = document.getElementById('board');
+  const br = boardEl.getBoundingClientRect();
+  const CSIZE = Math.floor((br.width - 10 - (GRID-1)*3) / GRID);
+
+  ghostEl.innerHTML = '';
+  ghostEl.style.display = 'grid';
+  ghostEl.style.gridTemplateColumns = `repeat(${cols},${CSIZE}px)`;
+  ghostEl.style.gridTemplateRows    = `repeat(${rows},${CSIZE}px)`;
+  ghostEl.style.gap = '3px';
+
+  piece.shape.forEach(row=>row.forEach(v=>{
+    const pc = document.createElement('div');
+    pc.className = 'ghost-cell';
+    pc.style.width  = CSIZE+'px';
+    pc.style.height = CSIZE+'px';
+    if(v) {
+      pc.style.background = fill;
+      pc.style.boxShadow  = `inset 0 2px 0 rgba(255,255,255,.4), inset 0 -3px 0 ${shadow}`;
+    } else {
+      pc.style.background='transparent';
+      pc.style.boxShadow='none';
+    }
+    ghostEl.appendChild(pc);
+  }));
+}
+
+function positionGhost(clientX, clientY, piece) {
+  const rows=piece.shape.length, cols=piece.shape[0].length;
+  const boardEl = document.getElementById('board');
+  const br = boardEl.getBoundingClientRect();
+  const CSIZE = Math.floor((br.width - 10 - (GRID-1)*3) / GRID);
+  const GAP = 3;
+  const totalW = cols*(CSIZE+GAP)-GAP;
+  const totalH = rows*(CSIZE+GAP)-GAP;
+  // Center ghost on pointer, slight upward offset for finger
+  ghostEl.style.left = (clientX - totalW/2) + 'px';
+  ghostEl.style.top  = (clientY - totalH - 16) + 'px';
+}
+
+// ══════════════════════
+//  Drag logic
+// ══════════════════════
+function startDrag(e, idx) {
+  e.preventDefault();
+  if(!trayPieces[idx]) return;
+  dragIdx = idx;
+  buildGhost(trayPieces[idx]);
+  const cx = e.clientX ?? e.touches?.[0]?.clientX ?? 0;
+  const cy = e.clientY ?? e.touches?.[0]?.clientY ?? 0;
+  positionGhost(cx, cy, trayPieces[idx]);
+  renderTray(); // show "dimmed" active slot
+}
+
+function onPointerMove(e) {
+  if(dragIdx<0 || !trayPieces[dragIdx]) return;
+  const cx = e.clientX ?? e.touches?.[0]?.clientX ?? 0;
+  const cy = e.clientY ?? e.touches?.[0]?.clientY ?? 0;
+  positionGhost(cx, cy, trayPieces[dragIdx]);
+
+  // Hit-test: find which board cell the TOP-LEFT of piece would land on
+  clearPreview();
+  const piece  = trayPieces[dragIdx];
+  const rows   = piece.shape.length, cols = piece.shape[0].length;
+  const boardEl= document.getElementById('board');
+  const br     = boardEl.getBoundingClientRect();
+  const CSIZE  = Math.floor((br.width - 10 - (GRID-1)*3) / GRID);
+  const GAP    = 3;
+  const PAD    = 5;
+
+  // Position of ghost top-left on the board coordinate
+  const ghostX = cx - (cols*(CSIZE+GAP)-GAP)/2;
+  const ghostY = cy - (rows*(CSIZE+GAP)-GAP) - 16;
+
+  // Convert to grid cell
+  const c0 = Math.round((ghostX - br.left - PAD) / (CSIZE+GAP));
+  const r0 = Math.round((ghostY - br.top  - PAD) / (CSIZE+GAP));
+
+  ghostR = r0; ghostC = c0;
+  showPreview(piece, r0, c0);
+}
+
+function onPointerUp(e) {
+  if(dragIdx<0) return;
+  clearPreview();
+  ghostEl.style.display='none';
+
+  const piece = trayPieces[dragIdx];
+  if(piece && ghostR>=0 && canPlace(piece.shape, ghostR, ghostC)) {
+    placePiece(piece, ghostR, ghostC, dragIdx);
+  }
+  dragIdx=-1; ghostR=-1; ghostC=-1;
+  renderTray();
+}
+
+document.addEventListener('pointermove', onPointerMove);
+document.addEventListener('pointerup',   onPointerUp);
+
+// ══════════════════════
+//  Preview
+// ══════════════════════
+function showPreview(piece, r0, c0) {
+  const valid = canPlace(piece.shape, r0, c0);
+  piece.shape.forEach((row,dr)=>row.forEach((v,dc)=>{
+    if(!v) return;
+    const cell = getCell(r0+dr, c0+dc);
+    if(cell) cell.classList.add(valid?'preview':'invalid');
+  }));
+}
+function clearPreview() {
+  document.querySelectorAll('#board .cell.preview, #board .cell.invalid')
+    .forEach(c=>c.classList.remove('preview','invalid'));
+}
+
+// ══════════════════════
+//  Placement
+// ══════════════════════
+function canPlace(shape, r0, c0) {
+  for(let dr=0;dr<shape.length;dr++)
+    for(let dc=0;dc<shape[dr].length;dc++) {
+      if(!shape[dr][dc]) continue;
+      const r=r0+dr, c=c0+dc;
+      if(r<0||r>=GRID||c<0||c>=GRID||grid[r][c]) return false;
+    }
+  return true;
+}
+
+function placePiece(piece, r0, c0, idx) {
+  const placed=[];
+  piece.shape.forEach((row,dr)=>row.forEach((v,dc)=>{
+    if(!v) return;
+    const r=r0+dr, c=c0+dc;
+    grid[r][c]=piece.color;
+    const cell=getCell(r,c);
+    if(cell){ cell.className='cell '+piece.color; cell.classList.add('drop-in'); placed.push(cell); }
+  }));
+  setTimeout(()=>placed.forEach(c=>c.classList.remove('drop-in')),200);
+
+  trayPieces[idx]=null;
+  sfx.playDrop();
+
+  const cleared=clearLines();
+  if(cleared>0) {
+    combo++;
+    score += calcScore(cleared);
+    sfx.playClear(cleared);
+    if(combo>1) { showCombo(combo); sfx.playCombo(combo); }
+  } else {
+    combo=0;
+    let cnt=0; piece.shape.forEach(r=>r.forEach(v=>{if(v)cnt++;}));
+    score+=cnt;
+  }
+  if(score>best){ best=score; localStorage.setItem('bp8-best',best); }
+  updateScore();
+
+  if(trayPieces.every(p=>p===null)) refillTray();
+  else renderTray();
+
+  setTimeout(checkGameOver, 320);
+}
+
+function calcScore(cleared) {
+  const base=[0,10,30,60,100,150,200,280];
+  return (base[Math.min(cleared,7)]||cleared*10)*10;
+}
+
+function clearLines() {
+  const rows=[], cols=[];
+  for(let r=0;r<GRID;r++) if(grid[r].every(c=>c!==null)) rows.push(r);
+  for(let c=0;c<GRID;c++) if(grid.map(r=>r[c]).every(v=>v!==null)) cols.push(c);
+  const total=rows.length+cols.length;
+  if(!total) return 0;
+
+  const set=new Set();
+  rows.forEach(r=>{ for(let c=0;c<GRID;c++) set.add(`${r},${c}`); });
+  cols.forEach(c=>{ for(let r=0;r<GRID;r++) set.add(`${r},${c}`); });
+  set.forEach(k=>{ const[r,c]=k.split(','); const el=getCell(+r,+c); if(el) el.classList.add('clearing'); });
+
+  setTimeout(()=>{
+    rows.forEach(r=>{for(let c=0;c<GRID;c++) grid[r][c]=null;});
+    cols.forEach(c=>{for(let r=0;r<GRID;r++) grid[r][c]=null;});
+    syncBoard();
+  },270);
+
+  return total;
+}
+
+function showCombo(n) {
+  const el=document.getElementById('combo-pop');
+  document.getElementById('combo-num').textContent=n;
+  el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+  setTimeout(()=>el.classList.remove('show'),950);
+}
+
+function checkGameOver() {
+  const ok=trayPieces.some(p=>{
+    if(!p) return false;
+    for(let r=0;r<GRID;r++) for(let c=0;c<GRID;c++) if(canPlace(p.shape,r,c)) return true;
+    return false;
+  });
+  if(!ok) showGameOver();
+}
+function showGameOver() {
+  sfx.playGameOver();
+  sfx.stop();
+  document.getElementById('final-score-val').textContent=`スコア: ${score.toLocaleString()}`;
+  document.getElementById('best-msg').textContent=score>=best?'🎉 ベストスコア更新！':`ベスト: ${best.toLocaleString()}`;
+  document.getElementById('over-overlay').classList.add('show');
+}
+function updateScore() {
+  document.getElementById('score-val').textContent=score.toLocaleString();
+  document.getElementById('best-val').textContent =best.toLocaleString();
+}
+
+document.getElementById('retry-btn').addEventListener('click',()=>{
+  document.getElementById('over-overlay').classList.remove('show');
+  sfx.start();
+  init();
+});
+
+// ══════════════════════
+//  Audio Engine (Web Audio API)
+// ══════════════════════
+const sfx = (() => {
+  let ctx = null, masterGain, bgmGain, sfxGain;
+  let muted = false;
+  let bgmNodes = [];
+  let bgmRunning = false;
+  let bgmScheduleId = null;
+  let nextBeatTime = 0;
+
+  // ── BGM melody: upbeat puzzle loop (note, duration in beats)
+  // Each entry: [freq_hz, beats]
+  const MELODY = [
+    [523,1],[659,1],[784,1],[659,1],
+    [523,1],[494,1],[523,2],
+    [440,1],[523,1],[659,1],[784,1],
+    [880,1],[784,1],[659,2],
+    [698,1],[659,1],[587,1],[523,1],
+    [494,1],[440,1],[392,2],
+    [440,1],[494,1],[523,1],[587,1],
+    [659,1],[784,1],[523,2],
+  ];
+  const BASS = [
+    [131,2],[165,2],[196,2],[175,2],
+    [131,2],[147,2],[131,4],
+    [110,2],[131,2],[165,2],[196,2],
+    [220,2],[196,2],[165,4],
+    [175,2],[165,2],[147,2],[131,2],
+    [123,2],[110,2],[98,4],
+    [110,2],[123,2],[131,2],[147,2],
+    [165,2],[196,2],[131,4],
+  ];
+  const BPM = 128;
+  const BEAT = 60 / BPM;
+
+  function getCtx() {
+    if(!ctx) {
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      masterGain = ctx.createGain(); masterGain.gain.value = 1;
+      bgmGain    = ctx.createGain(); bgmGain.gain.value = 0.18;
+      sfxGain    = ctx.createGain(); sfxGain.gain.value = 0.55;
+      bgmGain.connect(masterGain);
+      sfxGain.connect(masterGain);
+      masterGain.connect(ctx.destination);
+    }
+    return ctx;
+  }
+
+  function playTone(freq, startTime, duration, gain, type='sine', dest=bgmGain) {
+    const c = getCtx();
+    const osc = c.createOscillator();
+    const g   = c.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, startTime);
+    g.gain.setValueAtTime(0, startTime);
+    g.gain.linearRampToValueAtTime(gain, startTime + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.001, startTime + duration * 0.92);
+    osc.connect(g); g.connect(dest);
+    osc.start(startTime);
+    osc.stop(startTime + duration);
+    return osc;
+  }
+
+  function scheduleBGM() {
+    if(!bgmRunning || muted) return;
+    const c = getCtx();
+    const LOOKAHEAD = 0.3;
+    const SCHEDULE_INTERVAL = 0.1;
+    if(nextBeatTime < c.currentTime) nextBeatTime = c.currentTime + 0.05;
+
+    let mi = 0, bi = 0;
+    // figure out where we are in the loop
+    const loopBeats = MELODY.reduce((a,n)=>a+n[1],0);
+    const elapsed = (nextBeatTime - c.currentTime);
+
+    const scheduleUntil = c.currentTime + LOOKAHEAD;
+    let t = nextBeatTime;
+    let melodyIdx = 0, bassIdx = 0;
+
+    // fast-forward index tracking — keep persistent
+    while(t < scheduleUntil) {
+      if(t >= c.currentTime) {
+        const [mf, md] = MELODY[melodyIdx % MELODY.length];
+        const [bf, bd] = BASS[bassIdx % BASS.length];
+        playTone(mf, t, md * BEAT * 0.8, 0.6, 'triangle', bgmGain);
+        playTone(bf, t, bd * BEAT * 0.7, 0.5, 'sine',     bgmGain);
+        // hi-hat on every beat
+        playPercussion(t);
+      }
+      const melNote = MELODY[melodyIdx % MELODY.length];
+      const bassNote = BASS[bassIdx % BASS.length];
+      const stepBeats = Math.min(melNote[1], bassNote[1]);
+      t += stepBeats * BEAT;
+      if((melodyIdx+1) < MELODY.length || true) {
+        let acc=0;
+        for(let i=0;i<=melodyIdx%MELODY.length;i++) acc+=MELODY[i][1];
+        if(acc >= melNote[1]*(melodyIdx%MELODY.length+1)) melodyIdx++;
+        else melodyIdx++;
+      }
+      bassIdx++;
+      nextBeatTime = t;
+      break; // schedule one note at a time from setInterval
+    }
+    bgmScheduleId = setTimeout(scheduleBGM, SCHEDULE_INTERVAL * 1000);
+  }
+
+  // Simpler scheduler: schedule notes in a rolling window
+  let melI = 0, basI = 0;
+  function scheduleLoop() {
+    if(!bgmRunning || muted) return;
+    const c = getCtx();
+    const AHEAD = 0.25;
+    if(nextBeatTime < c.currentTime + 0.01) nextBeatTime = c.currentTime + 0.05;
+
+    while(nextBeatTime < c.currentTime + AHEAD) {
+      const [mf, md] = MELODY[melI % MELODY.length];
+      const [bf, bd] = BASS[basI  % BASS.length];
+      playTone(mf, nextBeatTime, md*BEAT*0.82, 0.5, 'triangle', bgmGain);
+      playTone(bf, nextBeatTime, bd*BEAT*0.75, 0.45,'sine',     bgmGain);
+      playPercussion(nextBeatTime);
+      nextBeatTime += Math.min(md, bd) * BEAT;
+      melI++; basI++;
+    }
+    bgmScheduleId = setTimeout(scheduleLoop, 80);
+  }
+
+  function playPercussion(t) {
+    const c = getCtx();
+    // kick
+    const kick = c.createOscillator();
+    const kg = c.createGain();
+    kick.frequency.setValueAtTime(150, t);
+    kick.frequency.exponentialRampToValueAtTime(40, t+0.08);
+    kg.gain.setValueAtTime(0.4, t);
+    kg.gain.exponentialRampToValueAtTime(0.001, t+0.12);
+    kick.connect(kg); kg.connect(bgmGain);
+    kick.start(t); kick.stop(t+0.13);
+    // hi-hat
+    const buf = c.createBuffer(1, c.sampleRate*0.06, c.sampleRate);
+    const data = buf.getChannelData(0);
+    for(let i=0;i<data.length;i++) data[i]=(Math.random()*2-1)*0.18;
+    const src = c.createBufferSource();
+    const hg  = c.createGain();
+    src.buffer=buf;
+    hg.gain.setValueAtTime(0.25,t);
+    hg.gain.exponentialRampToValueAtTime(0.001,t+0.055);
+    src.connect(hg); hg.connect(bgmGain);
+    src.start(t);
+  }
+
+  function start() {
+    const c = getCtx();
+    if(c.state==='suspended') c.resume();
+    bgmRunning = true;
+    melI=0; basI=0; nextBeatTime=0;
+    if(bgmScheduleId) clearTimeout(bgmScheduleId);
+    if(!muted) scheduleLoop();
+  }
+
+  function stop() {
+    bgmRunning=false;
+    if(bgmScheduleId) clearTimeout(bgmScheduleId);
+  }
+
+  function setMute(m) {
+    muted=m;
+    if(masterGain) masterGain.gain.setTargetAtTime(m?0:1, getCtx().currentTime, 0.05);
+    if(!m && bgmRunning) { nextBeatTime=0; scheduleLoop(); }
+    else if(m && bgmScheduleId) clearTimeout(bgmScheduleId);
+  }
+
+  // ── SFX ──
+  function playDrop() {
+    const c=getCtx(), t=c.currentTime;
+    playTone(523,t,0.07,0.6,'square',sfxGain);
+    playTone(659,t+0.07,0.07,0.5,'square',sfxGain);
+  }
+  function playClear(lines) {
+    const c=getCtx(), t=c.currentTime;
+    const notes=[523,659,784,1047];
+    notes.slice(0,Math.min(lines+1,4)).forEach((f,i)=>{
+      playTone(f, t+i*0.06, 0.12, 0.55, 'square', sfxGain);
+    });
+  }
+  function playCombo(n) {
+    const c=getCtx(), t=c.currentTime;
+    const f=440*Math.pow(1.15,Math.min(n,6));
+    playTone(f,    t,     0.08, 0.7, 'sawtooth', sfxGain);
+    playTone(f*1.5,t+0.09,0.1, 0.6, 'sawtooth', sfxGain);
+    playTone(f*2,  t+0.2, 0.12,0.5, 'square',   sfxGain);
+  }
+  function playGameOver() {
+    const c=getCtx(), t=c.currentTime;
+    [392,349,330,294,262].forEach((f,i)=>playTone(f,t+i*0.12,0.18,0.5,'sawtooth',sfxGain));
+  }
+
+  return { start, stop, setMute, playDrop, playClear, playCombo, playGameOver };
+})();
+
+// Mute button
+document.getElementById('mute-btn').addEventListener('click', ()=>{
+  const btn = document.getElementById('mute-btn');
+  const nowMuted = btn.textContent === '🔇';
+  sfx.setMute(!nowMuted);
+  btn.textContent = nowMuted ? '🔊' : '🔇';
+});
+
+// Start audio on first interaction
+document.addEventListener('pointerdown', ()=>{ sfx.start(); }, { once:true });
+
+init();
+
+// ── PWA: inject manifest ──
+(function() {
+  const icon = "data:image/svg+xml," + encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect width='512' height='512' rx='100' fill='%231a1b5e'/><rect x='60' y='60' width='170' height='170' rx='28' fill='%237ec8f8'/><rect x='282' y='60' width='170' height='170' rx='28' fill='%23f5c842'/><rect x='60' y='282' width='170' height='170' rx='28' fill='%23e87db0'/><rect x='282' y='282' width='170' height='170' rx='28' fill='%235ce87a'/></svg>`);
+  const manifest = {
+    name: "Block Puzzle",
+    short_name: "Block Puzzle",
+    description: "8×8ブロックパズルゲーム",
+    start_url: "./",
+    display: "fullscreen",
+    orientation: "portrait",
+    background_color: "#0e0e3a",
+    theme_color: "#1a1b5e",
+    icons: [
+      { src: icon, sizes: "512x512", type: "image/svg+xml", purpose: "any maskable" }
+    ]
+  };
+  const blob = new Blob([JSON.stringify(manifest)], {type:'application/json'});
+  const url  = URL.createObjectURL(blob);
+  document.getElementById('pwa-manifest').href = url;
+})();
+
+// ── PWA: Service Worker (offline cache) ──
+if('serviceWorker' in navigator) {
+  const swCode = `
+const CACHE = 'block-puzzle-v1';
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(['./', './index.html'])).catch(()=>{}));
+  self.skipWaiting();
+});
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(keys =>
+    Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k)))
+  ));
+  self.clients.claim();
+});
+self.addEventListener('fetch', e => {
+  e.respondWith(caches.match(e.request).then(r => r || fetch(e.request)));
+});
+  `;
+  const blob = new Blob([swCode], {type:'text/javascript'});
+  const swUrl = URL.createObjectURL(blob);
+  navigator.serviceWorker.register(swUrl).catch(()=>{});
+}
+</script>
+</body>
+</html>
